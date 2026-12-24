@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Calculateur Ardoise</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<!-- Icone écran accueil -->
+<link rel="apple-touch-icon" sizes="180x180" href="icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calculateur Ardoise">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+html, body { height:100%; margin:0; padding:0; }
+body {
+  font-family: Arial, sans-serif;
+  background-color: #0f0f0f;
+  color: #f0f0f0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  align-items: center;
+}
+header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+  background-color: #1c1b1c;
+  width: 100%;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+}
+header img { height: 60px; margin-bottom: 10px; }
+header { position: relative; box-sizing: border-box; }
+header .bqhome { position: absolute; top: 14px; right: 14px; margin: 0; }
+header h1 { font-size: 1.5em; margin:0; text-align:center; }
+
+form {
+  display: flex;
+  flex-direction: column;
+  width: 95%;
+  max-width: 500px;
+  margin: 10px 0;
+  padding: 20px;
+  background-color: #1c1b1c;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.7);
+}
+label { margin-top: 15px; }
+select, input {
+  margin-top: 5px;
+  padding: 10px;
+  font-size: 1em;
+  border-radius: 6px;
+  border: none;
+  width: 100%;
+  background-color: #242223;
+  color: #f0f0f0;
+  box-sizing: border-box;
+}
+button {
+  margin-top: 20px;
+  padding: 12px;
+  font-size: 1.1em;
+  border: none;
+  border-radius: 8px;
+  background-color:#f79210;
+  color:#111;
+  cursor: pointer;
+  transition: 0.3s;
+}
+button:hover { background-color: #d97d08; }
+.result {
+  margin: 10px 0 20px 0;
+  padding: 20px;
+  width: 95%;
+  max-width: 500px;
+  background-color: #242223;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.7);
+  line-height: 1.6;
+}
+.separator { margin:15px 0; border-top:2px solid #f79210; }
+strong.sub { font-size: 1.1em; text-decoration: underline; }
+@media(max-width:500px){ header h1{ font-size:1.2em; } }
+</style>
+<link rel="stylesheet" href="/Portail/theme.css"><script src="/Portail/bq.js"></script>
+</head>
+<body>
+<header>
+  <img src="logo-noir.png" alt="Logo">
+  <h1>Calculateur Ardoise</h1>
+</header>
+
+<form id="formToiture">
+  <label>Pente : <select id="pente"></select></label>
+  <label>Région : 
+    <select id="region">
+      <option value="1">Région 1</option>
+      <option value="2">Région 2</option>
+      <option value="3">Région 3</option>
+    </select>
+  </label>
+  <label>Longueur du rampant (m) : <input type="number" id="longRampant" min="0" step="0.1"></label>
+  <label>Surface de toiture (m²) : <input type="number" id="surface" min="0" step="0.1"></label>
+  <label>Type d'isolation :
+    <select id="isolation">
+      <option value="rampant">En rampant</option>
+      <option value="plafond">Plafond droit</option>
+    </select>
+  </label>
+  <label>Taille d'ardoise : <select id="tailleArdoise" disabled></select></label>
+  <label>Chatière : <select id="chatiere"></select></label>
+  <button type="button" onclick="calculer()">Calculer</button>
+  <button type="button" onclick="exportPDF()">Exporter PDF</button>
+</form>
+
+<div class="result" id="result"></div>
+
+<script>
+// ===== DONNEES EXEMPLE =====
+const recouvrements = [
+  {pente:11.33, region:1, longMin:0, longMax:5.5, recouvrement:153},
+  {pente:12.67, region:1, longMin:0, longMax:5.5, recouvrement:147},
+  {pente:14, region:1, longMin:0, longMax:5.5, recouvrement:142},
+  {pente:14, region:1, longMin:5.5, longMax:11, recouvrement:153},
+  {pente:15.33, region:1, longMin:0, longMax:5.5, recouvrement:137},
+  {pente:15.33, region:1, longMin:5.5, longMax:11, recouvrement:147},
+  {pente:15.33, region:2, longMin:0, longMax:5.5, recouvrement:153},
+  {pente:16.67, region:1, longMin:0, longMax:5.5, recouvrement:133},
+  {pente:16.67, region:1, longMin:5.5, longMax:11, recouvrement:142},
+  {pente:16.67, region:1, longMin:11, longMax:16.5, recouvrement:153},
+  {pente:16.67, region:2, longMin:0, longMax:5.5, recouvrement:147},
+  {pente:18, region:1, longMin:0, longMax:5.5, recouvrement:127},
+  {pente:18, region:1, longMin:5.5, longMax:11, recouvrement:137},
+  {pente:18, region:1, longMin:11, longMax:16.5, recouvrement:147},
+  {pente:18, region:2, longMin:0, longMax:5.5, recouvrement:142},
+  {pente:18, region:2, longMin:5.5, longMax:11, recouvrement:153},
+  {pente:19.67, region:1, longMin:0, longMax:5.5, recouvrement:123},
+  {pente:19.67, region:1, longMin:5.5, longMax:11, recouvrement:133},
+  {pente:19.67, region:1, longMin:11, longMax:16.5, recouvrement:142},
+  {pente:19.67, region:2, longMin:0, longMax:5.5, recouvrement:137},
+  {pente:19.67, region:2, longMin:5.5, longMax:11, recouvrement:147},
+  {pente:19.67, region:2, longMin:0, longMax:5.5, recouvrement:153},
+  {pente:20.33, region:1, longMin:0, longMax:5.5, recouvrement:119},
+  {pente:20.33, region:1, longMin:5.5, longMax:11, recouvrement:127},
+  {pente:20.33, region:1, longMin:11, longMax:16.5, recouvrement:137},
+  {pente:20.33, region:2, longMin:0, longMax:5.5, recouvrement:133},
+  {pente:20.33, region:2, longMin:5.5, longMax:11, recouvrement:142},
+  {pente:20.33, region:2, longMin:11, longMax:16.5, recouvrement:153},
+  {pente:20.33, region:3, longMin:0, longMax:5.5, recouvrement:147},
+  {pente:21.33, region:1, longMin:0, longMax:5.5, recouvrement:116},
+  {pente:21.33, region:1, longMin:5.5, longMax:11, recouvrement:123},
+  {pente:21.33, region:1, longMin:11, longMax:16.5, recouvrement:133},
+  {pente:21.33, region:2, longMin:0, longMax:5.5, recouvrement:127},
+  {pente:21.33, region:2, longMin:5.5, longMax:11, recouvrement:137},
+  {pente:21.33, region:2, longMin:11, longMax:16.5, recouvrement:147},
+  {pente:21.33, region:3, longMin:0, longMax:5.5, recouvrement:142},
+  {pente:21.33, region:3, longMin:5.5, longMax:11, recouvrement:153},
+  {pente:24, region:1, longMin:0, longMax:5.5, recouvrement:107},
+  {pente:24, region:1, longMin:5.5, longMax:11, recouvrement:116},
+  {pente:24, region:1, longMin:11, longMax:16.5, recouvrement:127},
+  {pente:24, region:2, longMin:0, longMax:5.5, recouvrement:119},
+  {pente:24, region:2, longMin:5.5, longMax:11, recouvrement:127},
+  {pente:24, region:2, longMin:11, longMax:16.5, recouvrement:137},
+  {pente:24, region:3, longMin:0, longMax:5.5, recouvrement:133},
+  {pente:24, region:3, longMin:5.5, longMax:11, recouvrement:147},
+  {pente:24, region:3, longMin:11, longMax:16.5, recouvrement:153},
+  {pente:26.33, region:1, longMin:0, longMax:5.5, recouvrement:103},
+  {pente:26.33, region:1, longMin:5.5, longMax:11, recouvrement:110},
+  {pente:26.33, region:1, longMin:11, longMax:16.5, recouvrement:117},
+  {pente:26.33, region:2, longMin:0, longMax:5.5, recouvrement:113},
+  {pente:26.33, region:2, longMin:5.5, longMax:11, recouvrement:123},
+  {pente:26.33, region:2, longMin:11, longMax:16.5, recouvrement:130},
+  {pente:26.33, region:3, longMin:0, longMax:5.5, recouvrement:127},
+  {pente:26.33, region:3, longMin:5.5, longMax:11, recouvrement:137},
+  {pente:26.33, region:3, longMin:11, longMax:16.5, recouvrement:142},
+  {pente:29, region:1, longMin:0, longMax:5.5, recouvrement:97},
+  {pente:29, region:1, longMin:5.5, longMax:11, recouvrement:103},
+  {pente:29, region:1, longMin:11, longMax:16.5, recouvrement:113},
+  {pente:29, region:2, longMin:0, longMax:5.5, recouvrement:107},
+  {pente:29, region:2, longMin:5.5, longMax:11, recouvrement:116},
+  {pente:29, region:2, longMin:11, longMax:16.5, recouvrement:127},
+  {pente:29, region:3, longMin:0, longMax:5.5, recouvrement:119},
+  {pente:29, region:3, longMin:5.5, longMax:11, recouvrement:127},
+  {pente:29, region:3, longMin:11, longMax:16.5, recouvrement:137},
+  {pente:31, region:1, longMin:0, longMax:5.5, recouvrement:92},
+  {pente:31, region:1, longMin:5.5, longMax:11, recouvrement:100},
+  {pente:31, region:1, longMin:11, longMax:16.5, recouvrement:106},
+  {pente:31, region:2, longMin:0, longMax:5.5, recouvrement:103},
+  {pente:31, region:2, longMin:5.5, longMax:11, recouvrement:110},
+  {pente:31, region:2, longMin:11, longMax:16.5, recouvrement:117},
+  {pente:31, region:3, longMin:0, longMax:5.5, recouvrement:113},
+  {pente:31, region:3, longMin:5.5, longMax:11, recouvrement:123},
+  {pente:31, region:3, longMin:11, longMax:16.5, recouvrement:130},
+  {pente:35, region:1, longMin:0, longMax:5.5, recouvrement:87},
+  {pente:35, region:1, longMin:5.5, longMax:11, recouvrement:92},
+  {pente:35, region:1, longMin:11, longMax:16.5, recouvrement:100},
+  {pente:35, region:2, longMin:0, longMax:5.5, recouvrement:94},
+  {pente:35, region:2, longMin:5.5, longMax:11, recouvrement:103},
+  {pente:35, region:2, longMin:11, longMax:16.5, recouvrement:107},
+  {pente:35, region:3, longMin:0, longMax:5.5, recouvrement:106},
+  {pente:35, region:3, longMin:5.5, longMax:11, recouvrement:110},
+  {pente:35, region:3, longMin:11, longMax:16.5, recouvrement:117},
+  {pente:38.67, region:1, longMin:0, longMax:5.5, recouvrement:80},
+  {pente:38.67, region:1, longMin:5.5, longMax:11, recouvrement:87},
+  {pente:38.67, region:1, longMin:11, longMax:16.5, recouvrement:92},
+  {pente:38.67, region:2, longMin:0, longMax:5.5, recouvrement:89},
+  {pente:38.67, region:2, longMin:5.5, longMax:11, recouvrement:94},
+  {pente:38.67, region:2, longMin:11, longMax:16.5, recouvrement:100},
+  {pente:38.67, region:3, longMin:0, longMax:5.5, recouvrement:97},
+  {pente:38.67, region:3, longMin:5.5, longMax:11, recouvrement:103},
+  {pente:38.67, region:3, longMin:11, longMax:16.5, recouvrement:110},
+  {pente:42, region:1, longMin:0, longMax:5.5, recouvrement:77},
+  {pente:42, region:1, longMin:5.5, longMax:11, recouvrement:83},
+  {pente:42, region:1, longMin:11, longMax:16.5, recouvrement:87},
+  {pente:42, region:2, longMin:0, longMax:5.5, recouvrement:87},
+  {pente:42, region:2, longMin:5.5, longMax:11, recouvrement:89},
+  {pente:42, region:2, longMin:11, longMax:16.5, recouvrement:94},
+  {pente:42, region:3, longMin:0, longMax:5.5, recouvrement:92},
+  {pente:42, region:3, longMin:5.5, longMax:11, recouvrement:100},
+  {pente:42, region:3, longMin:11, longMax:16.5, recouvrement:103},
+  {pente:45, region:1, longMin:0, longMax:5.5, recouvrement:73},
+  {pente:45, region:1, longMin:5.5, longMax:11, recouvrement:80},
+  {pente:45, region:1, longMin:11, longMax:16.5, recouvrement:83},
+  {pente:45, region:2, longMin:0, longMax:5.5, recouvrement:80},
+  {pente:45, region:2, longMin:5.5, longMax:11, recouvrement:87},
+  {pente:45, region:2, longMin:11, longMax:16.5, recouvrement:92},
+  {pente:45, region:3, longMin:0, longMax:5.5, recouvrement:89},
+  {pente:45, region:3, longMin:5.5, longMax:11, recouvrement:94},
+  {pente:45, region:3, longMin:11, longMax:16.5, recouvrement:97},
+   {pente:50, region:1, longMin:0, longMax:5.5, recouvrement:69},
+  {pente:50, region:1, longMin:5.5, longMax:11, recouvrement:73},
+  {pente:50, region:1, longMin:11, longMax:16.5, recouvrement:80},
+  {pente:50, region:2, longMin:0, longMax:5.5, recouvrement:77},
+  {pente:50, region:2, longMin:5.5, longMax:11, recouvrement:80},
+  {pente:50, region:2, longMin:11, longMax:16.5, recouvrement:87},
+  {pente:50, region:3, longMin:0, longMax:5.5, recouvrement:83},
+  {pente:50, region:3, longMin:5.5, longMax:11, recouvrement:87},
+  {pente:50, region:3, longMin:11, longMax:16.5, recouvrement:92},
+  {pente:54.5, region:1, longMin:0, longMax:5.5, recouvrement:65},
+  {pente:54.5, region:1, longMin:5.5, longMax:11, recouvrement:73},
+  {pente:54.5, region:1, longMin:11, longMax:16.5, recouvrement:77},
+  {pente:54.5, region:2, longMin:0, longMax:5.5, recouvrement:73},
+  {pente:54.5, region:2, longMin:5.5, longMax:11, recouvrement:77},
+  {pente:54.5, region:2, longMin:11, longMax:16.5, recouvrement:83},
+  {pente:54.5, region:3, longMin:0, longMax:5.5, recouvrement:80},
+  {pente:54.5, region:3, longMin:5.5, longMax:11, recouvrement:83},
+  {pente:54.5, region:3, longMin:11, longMax:16.5, recouvrement:87},
+  {pente:59.5, region:1, longMin:0, longMax:5.5, recouvrement:65},
+  {pente:59.5, region:1, longMin:5.5, longMax:11, recouvrement:67},
+  {pente:59.5, region:1, longMin:11, longMax:16.5, recouvrement:73},
+  {pente:59.5, region:2, longMin:0, longMax:5.5, recouvrement:69},
+  {pente:59.5, region:2, longMin:5.5, longMax:11, recouvrement:73},
+  {pente:59.5, region:2, longMin:11, longMax:16.5, recouvrement:77},
+  {pente:59.5, region:3, longMin:0, longMax:5.5, recouvrement:77},
+  {pente:59.5, region:3, longMin:5.5, longMax:11, recouvrement:80},
+  {pente:59.5, region:3, longMin:11, longMax:16.5, recouvrement:87},
+  {pente:63.5, region:1, longMin:0, longMax:5.5, recouvrement:63},
+  {pente:63.5, region:1, longMin:5.5, longMax:11, recouvrement:65},
+  {pente:63.5, region:1, longMin:11, longMax:16.5, recouvrement:69},
+  {pente:63.5, region:2, longMin:0, longMax:5.5, recouvrement:67},
+  {pente:63.5, region:2, longMin:5.5, longMax:11, recouvrement:73},
+  {pente:63.5, region:2, longMin:11, longMax:16.5, recouvrement:77},
+  {pente:63.5, region:3, longMin:0, longMax:5.5, recouvrement:73},
+  {pente:63.5, region:3, longMin:5.5, longMax:11, recouvrement:77},
+  {pente:63.5, region:3, longMin:11, longMax:16.5, recouvrement:83},
+  {pente:68, region:1, longMin:0, longMax:5.5, recouvrement:60},
+  {pente:68, region:1, longMin:5.5, longMax:11, recouvrement:63},
+  {pente:68, region:1, longMin:11, longMax:16.5, recouvrement:67},
+  {pente:68, region:2, longMin:0, longMax:5.5, recouvrement:65},
+  {pente:68, region:2, longMin:5.5, longMax:11, recouvrement:69},
+  {pente:68, region:2, longMin:11, longMax:16.5, recouvrement:73},
+  {pente:68, region:3, longMin:0, longMax:5.5, recouvrement:73},
+  {pente:68, region:3, longMin:5.5, longMax:11, recouvrement:77},
+  {pente:68, region:3, longMin:11, longMax:16.5, recouvrement:80},
+  {pente:71.5, region:1, longMin:0, longMax:5.5, recouvrement:60},
+  {pente:71.5, region:1, longMin:5.5, longMax:11, recouvrement:63},
+  {pente:71.5, region:1, longMin:11, longMax:16.5, recouvrement:67},
+  {pente:71.5, region:2, longMin:0, longMax:5.5, recouvrement:63},
+  {pente:71.5, region:2, longMin:5.5, longMax:11, recouvrement:69},
+  {pente:71.5, region:2, longMin:11, longMax:16.5, recouvrement:73},
+  {pente:71.5, region:3, longMin:0, longMax:5.5, recouvrement:73},
+  {pente:71.5, region:3, longMin:5.5, longMax:11, recouvrement:77},
+  {pente:71.5, region:3, longMin:11, longMax:16.5, recouvrement:80},
+  {pente:75, region:1, longMin:0, longMax:5.5, recouvrement:60},
+  {pente:75, region:1, longMin:5.5, longMax:11, recouvrement:63},
+  {pente:75, region:1, longMin:11, longMax:16.5, recouvrement:65},
+  {pente:75, region:2, longMin:0, longMax:5.5, recouvrement:63},
+  {pente:75, region:2, longMin:5.5, longMax:11, recouvrement:67},
+  {pente:75, region:2, longMin:11, longMax:16.5, recouvrement:73},
+  {pente:75, region:3, longMin:0, longMax:5.5, recouvrement:69},
+  {pente:75, region:3, longMin:5.5, longMax:11, recouvrement:73},
+  {pente:75, region:3, longMin:11, longMax:16.5, recouvrement:77},
+  {pente:90, region:1, longMin:0, longMax:5.5, recouvrement:60},
+  {pente:90, region:2, longMin:0, longMax:5.5, recouvrement:60},
+  {pente:90, region:3, longMin:0, longMax:5.5, recouvrement:65},
+];
+
+const ardoises = [
+  {recouvrement:153, taille:"50x25", pureau:173.5, ratioArdoises:22.7, mlLiteaux:5.76, longCrochet:16},
+  {recouvrement:153, taille:"46x30", pureau:153.5, ratioArdoises:21.4, mlLiteaux:6.51, longCrochet:16},
+  {recouvrement:153, taille:"46x25", pureau:153.5, ratioArdoises:25.6, mlLiteaux:6.51, longCrochet:16},
+  {recouvrement:147, taille:"50x25", pureau:176.5, ratioArdoises:22.3, mlLiteaux:5.67, longCrochet:15},
+  {recouvrement:147, taille:"46x30", pureau:156.5, ratioArdoises:21, mlLiteaux:6.39, longCrochet:15},
+  {recouvrement:147, taille:"46x25", pureau:156.5, ratioArdoises:25.1, mlLiteaux:6.39, longCrochet:15},
+  {recouvrement:142, taille:"50x25", pureau:179, ratioArdoises:22, mlLiteaux:5.6, longCrochet:15},
+  {recouvrement:142, taille:"46x30", pureau:159, ratioArdoises:20.6, mlLiteaux:6.29, longCrochet:15},
+  {recouvrement:142, taille:"46x25", pureau:159, ratioArdoises:24.7, mlLiteaux:6.29, longCrochet:15},
+  {recouvrement:137, taille:"50x25", pureau:181.5, ratioArdoises:21.7, mlLiteaux:5.5, longCrochet:14},
+  {recouvrement:137, taille:"46x30", pureau:161.5, ratioArdoises:20.3, mlLiteaux:6.19, longCrochet:14},
+  {recouvrement:137, taille:"46x25", pureau:161.5, ratioArdoises:24.3, mlLiteaux:6.19, longCrochet:14},
+  {recouvrement:133, taille:"50x25", pureau:183.5, ratioArdoises:21.4, mlLiteaux:5.45, longCrochet:14},
+  {recouvrement:133, taille:"46x30", pureau:163.5, ratioArdoises:20.1, mlLiteaux:6.12, longCrochet:14},
+  {recouvrement:133, taille:"46x25", pureau:163.5, ratioArdoises:24, mlLiteaux:6.12, longCrochet:14},
+  {recouvrement:133, taille:"40x25", pureau:133.5, ratioArdoises:29.4, mlLiteaux:7.49, longCrochet:14},
+  {recouvrement:133, taille:"40x22", pureau:133.5, ratioArdoises:33.4, mlLiteaux:7.5, longCrochet:14},
+  {recouvrement:130, taille:"50x25", pureau:185, ratioArdoises:21.3, mlLiteaux:5.4, longCrochet:14},
+  {recouvrement:130, taille:"46x30", pureau:165, ratioArdoises:19.9, mlLiteaux:6.06, longCrochet:14},
+  {recouvrement:130, taille:"46x25", pureau:165, ratioArdoises:23.8, mlLiteaux:6.06, longCrochet:14},
+  {recouvrement:130, taille:"40x25", pureau:135, ratioArdoises:29.1, mlLiteaux:7.41, longCrochet:14},
+  {recouvrement:130, taille:"40x22", pureau:135, ratioArdoises:33.1, mlLiteaux:7.41, longCrochet:14},
+  {recouvrement:130, taille:"40x20", pureau:135, ratioArdoises:36.3, mlLiteaux:7.41, longCrochet:14},
+  {recouvrement:127, taille:"40x25", pureau:136.5, ratioArdoises:28.8, mlLiteaux:7.33, longCrochet:13},
+  {recouvrement:127, taille:"40x22", pureau:136.5, ratioArdoises:32.7, mlLiteaux:7.32, longCrochet:13},
+  {recouvrement:127, taille:"40x20", pureau:136.5, ratioArdoises:35.9, mlLiteaux:7.33, longCrochet:13},
+  {recouvrement:123, taille:"40x25", pureau:138.5, ratioArdoises:28.4, mlLiteaux:7.22, longCrochet:13},
+  {recouvrement:123, taille:"40x22", pureau:138.5, ratioArdoises:32.2, mlLiteaux:7.22, longCrochet:13},
+  {recouvrement:123, taille:"40x20", pureau:138.5, ratioArdoises:35.3, mlLiteaux:7.22, longCrochet:13},
+  {recouvrement:119, taille:"40x25", pureau:140.5, ratioArdoises:28, mlLiteaux:7.12, longCrochet:13},
+  {recouvrement:119, taille:"40x22", pureau:140.5, ratioArdoises:31.8, mlLiteaux:7.11, longCrochet:13},
+  {recouvrement:119, taille:"40x20", pureau:140.5, ratioArdoises:34.8, mlLiteaux:7.12, longCrochet:13},
+  {recouvrement:117, taille:"40x25", pureau:141.5, ratioArdoises:27.8, mlLiteaux:7.08, longCrochet:12},
+  {recouvrement:117, taille:"40x22", pureau:141.5, ratioArdoises:31.5, mlLiteaux:7.06, longCrochet:12},
+  {recouvrement:117, taille:"40x20", pureau:141.5, ratioArdoises:34.6, mlLiteaux:7.08, longCrochet:12},
+  {recouvrement:117, taille:"35x25", pureau:116.5, ratioArdoises:33.9, mlLiteaux:8.58, longCrochet:12},
+  {recouvrement:117, taille:"35x22", pureau:116.5, ratioArdoises:38.5, mlLiteaux:8.58, longCrochet:12},
+  {recouvrement:116, taille:"40x22", pureau:142, ratioArdoises:31.4, mlLiteaux:7.04, longCrochet:12},
+  {recouvrement:116, taille:"35x25", pureau:117, ratioArdoises:33.6, mlLiteaux:8.55, longCrochet:12},
+  {recouvrement:116, taille:"35x22", pureau:117, ratioArdoises:38.1, mlLiteaux:8.55, longCrochet:12},
+  {recouvrement:113, taille:"40x25", pureau:143.5, ratioArdoises:27.4, mlLiteaux:6.97, longCrochet:12},
+  {recouvrement:113, taille:"40x22", pureau:143.5, ratioArdoises:31.1, mlLiteaux:6.95, longCrochet:12},
+  {recouvrement:113, taille:"40x20", pureau:143.5, ratioArdoises:34.1, mlLiteaux:6.97, longCrochet:12},
+  {recouvrement:113, taille:"35x25", pureau:118.5, ratioArdoises:33.2, mlLiteaux:8.44, longCrochet:12},
+  {recouvrement:113, taille:"35x22", pureau:118.5, ratioArdoises:37.6, mlLiteaux:8.44, longCrochet:12},
+  {recouvrement:113, taille:"35x20", pureau:118.5, ratioArdoises:41.4, mlLiteaux:8.44, longCrochet:12},
+  {recouvrement:110, taille:"40x25", pureau:145, ratioArdoises:27.1, mlLiteaux:6.9, longCrochet:12},
+  {recouvrement:110, taille:"40x22", pureau:145, ratioArdoises:30.8, mlLiteaux:6.9, longCrochet:12},
+  {recouvrement:110, taille:"40x20", pureau:145, ratioArdoises:33.8, mlLiteaux:6.9, longCrochet:12},
+  {recouvrement:110, taille:"35x25", pureau:120, ratioArdoises:32.8, mlLiteaux:8.33, longCrochet:12},
+  {recouvrement:110, taille:"35x22", pureau:120, ratioArdoises:37.2, mlLiteaux:8.3, longCrochet:12},
+  {recouvrement:110, taille:"35x20", pureau:120, ratioArdoises:40.8, mlLiteaux:8.33, longCrochet:12},
+  {recouvrement:110, taille:"33x23", pureau:110, ratioArdoises:38.8, mlLiteaux:9.09, longCrochet:12},
+  {recouvrement:107, taille:"40x22", pureau:146.5, ratioArdoises:30.6, mlLiteaux:6.8, longCrochet:11},
+  {recouvrement:107, taille:"40x20", pureau:146.5, ratioArdoises:33.6, mlLiteaux:6.83, longCrochet:11},
+  {recouvrement:107, taille:"35x25", pureau:121.5, ratioArdoises:32.5, mlLiteaux:8.23, longCrochet:11},
+  {recouvrement:107, taille:"35x22", pureau:121.5, ratioArdoises:36.9, mlLiteaux:8.23, longCrochet:11},
+  {recouvrement:107, taille:"35x20", pureau:121.5, ratioArdoises:40.5, mlLiteaux:8.23, longCrochet:11},
+  {recouvrement:107, taille:"33x23", pureau:111.5, ratioArdoises:38.4, mlLiteaux:8.97, longCrochet:11},
+  {recouvrement:103, taille:"40x22", pureau:148.5, ratioArdoises:30.2, mlLiteaux:6.73, longCrochet:11},
+  {recouvrement:103, taille:"40x20", pureau:148.5, ratioArdoises:33.1, mlLiteaux:6.73, longCrochet:11},
+  {recouvrement:103, taille:"35x25", pureau:123.5, ratioArdoises:32, mlLiteaux:8.1, longCrochet:11},
+  {recouvrement:103, taille:"35x22", pureau:123.5, ratioArdoises:36.3, mlLiteaux:8.1, longCrochet:11},
+  {recouvrement:103, taille:"35x20", pureau:123.5, ratioArdoises:39.9, mlLiteaux:8.1, longCrochet:11},
+  {recouvrement:103, taille:"33x23", pureau:113.5, ratioArdoises:37.8, mlLiteaux:8.81, longCrochet:11},
+  {recouvrement:103, taille:"32x22", pureau:108.5, ratioArdoises:41.3, mlLiteaux:9.22, longCrochet:11},
+  {recouvrement:100, taille:"40x22", pureau:150, ratioArdoises:29.9, mlLiteaux:6.66, longCrochet:11},
+  {recouvrement:100, taille:"40x20", pureau:150, ratioArdoises:32.8, mlLiteaux:6.67, longCrochet:11},
+  {recouvrement:100, taille:"35x25", pureau:125, ratioArdoises:31.6, mlLiteaux:8, longCrochet:11},
+  {recouvrement:100, taille:"35x22", pureau:125, ratioArdoises:35.9, mlLiteaux:8, longCrochet:11},
+  {recouvrement:100, taille:"35x20", pureau:125, ratioArdoises:39.4, mlLiteaux:8, longCrochet:11},
+  {recouvrement:100, taille:"33x23", pureau:115, ratioArdoises:37.3, mlLiteaux:8.7, longCrochet:11},
+  {recouvrement:100, taille:"32x22", pureau:110, ratioArdoises:40.7, mlLiteaux:9.09, longCrochet:11},
+  {recouvrement:100, taille:"30x22", pureau:100, ratioArdoises:44.8, mlLiteaux:10, longCrochet:11},
+  {recouvrement:100, taille:"30x20", pureau:100, ratioArdoises:49.2, mlLiteaux:10, longCrochet:11},
+  {recouvrement:100, taille:"30x18", pureau:100, ratioArdoises:54.6, mlLiteaux:10, longCrochet:11},
+  {recouvrement:97, taille:"40x22", pureau:151.5, ratioArdoises:29.6, mlLiteaux:6.6, longCrochet:10},
+  {recouvrement:97, taille:"40x20", pureau:151.5, ratioArdoises:32.5, mlLiteaux:6.6, longCrochet:10},
+  {recouvrement:97, taille:"35x20", pureau:126.5, ratioArdoises:38.9, mlLiteaux:7.9, longCrochet:10},
+  {recouvrement:97, taille:"35x25", pureau:126.5, ratioArdoises:31.2, mlLiteaux:7.9, longCrochet:10},
+  {recouvrement:97, taille:"35x22", pureau:126.5, ratioArdoises:35.4, mlLiteaux:7.9, longCrochet:10},
+  {recouvrement:97, taille:"33x23", pureau:116.5, ratioArdoises:36.8, mlLiteaux:8.58, longCrochet:10},
+  {recouvrement:97, taille:"32x22", pureau:111.5, ratioArdoises:40.2, mlLiteaux:8.97, longCrochet:10},
+  {recouvrement:97, taille:"30x22", pureau:101.5, ratioArdoises:44.1, mlLiteaux:9.85, longCrochet:10},
+  {recouvrement:97, taille:"30x20", pureau:101.5, ratioArdoises:48.5, mlLiteaux:9.85, longCrochet:10},
+  {recouvrement:97, taille:"30x18", pureau:101.5, ratioArdoises:53.8, mlLiteaux:9.85, longCrochet:10},
+  {recouvrement:94, taille:"40x22", pureau:153, ratioArdoises:29.3, mlLiteaux:6.54, longCrochet:10},
+  {recouvrement:94, taille:"40x20", pureau:153, ratioArdoises:32.1, mlLiteaux:6.54, longCrochet:10},
+  {recouvrement:94, taille:"35x25", pureau:128, ratioArdoises:30.8, mlLiteaux:7.8, longCrochet:10},
+  {recouvrement:94, taille:"35x22", pureau:128, ratioArdoises:35, mlLiteaux:7.8, longCrochet:10},
+  {recouvrement:94, taille:"35x20", pureau:128, ratioArdoises:38.5, mlLiteaux:7.8, longCrochet:10},
+  {recouvrement:94, taille:"33x23", pureau:118, ratioArdoises:36.3, mlLiteaux:8.47, longCrochet:10},
+  {recouvrement:94, taille:"32x22", pureau:113, ratioArdoises:39.6, mlLiteaux:8.85, longCrochet:10},
+  {recouvrement:94, taille:"30x22", pureau:103, ratioArdoises:43.5, mlLiteaux:9.71, longCrochet:10},
+  {recouvrement:94, taille:"30x20", pureau:103, ratioArdoises:47.8, mlLiteaux:9.71, longCrochet:10},
+  {recouvrement:94, taille:"30x18", pureau:103, ratioArdoises:53, mlLiteaux:9.71, longCrochet:10},
+  {recouvrement:92, taille:"40x22", pureau:154, ratioArdoises:29.1, mlLiteaux:6.5, longCrochet:10},
+  {recouvrement:92, taille:"40x20", pureau:154, ratioArdoises:31.9, mlLiteaux:6.49, longCrochet:10},
+  {recouvrement:92, taille:"35x25", pureau:129, ratioArdoises:30.6, mlLiteaux:7.75, longCrochet:10},
+  {recouvrement:92, taille:"35x22", pureau:129, ratioArdoises:34.7, mlLiteaux:7.75, longCrochet:10},
+  {recouvrement:92, taille:"35x20", pureau:129, ratioArdoises:32.8, mlLiteaux:7.75, longCrochet:10},
+  {recouvrement:92, taille:"33x23", pureau:119, ratioArdoises:36, mlLiteaux:8.4, longCrochet:10},
+  {recouvrement:92, taille:"32x22", pureau:114, ratioArdoises:39.3, mlLiteaux:8.77, longCrochet:10},
+  {recouvrement:92, taille:"30x22", pureau:104, ratioArdoises:43.1, mlLiteaux:9.62, longCrochet:10},
+  {recouvrement:92, taille:"30x20", pureau:104, ratioArdoises:47.3, mlLiteaux:9.62, longCrochet:10},
+  {recouvrement:92, taille:"30x18", pureau:104, ratioArdoises:52.5, mlLiteaux:9.62, longCrochet:10},
+  {recouvrement:89, taille:"35x25", pureau:130.5, ratioArdoises:30.2, mlLiteaux:7.66, longCrochet:10},
+  {recouvrement:89, taille:"35x22", pureau:130.5, ratioArdoises:34.3, mlLiteaux:7.66, longCrochet:10},
+  {recouvrement:89, taille:"35x20", pureau:130.5, ratioArdoises:37.7, mlLiteaux:7.66, longCrochet:10},
+  {recouvrement:89, taille:"33x23", pureau:120.5, ratioArdoises:35.6, mlLiteaux:8.3, longCrochet:10},
+  {recouvrement:89, taille:"32x22", pureau:115.5, ratioArdoises:38.8, mlLiteaux:8.66, longCrochet:10},
+  {recouvrement:89, taille:"30x22", pureau:105.5, ratioArdoises:42.5, mlLiteaux:9.48, longCrochet:10},
+  {recouvrement:89, taille:"30x20", pureau:105.5, ratioArdoises:46.6, mlLiteaux:9.48, longCrochet:10},
+  {recouvrement:89, taille:"30x18", pureau:105.5, ratioArdoises:51.7, mlLiteaux:9.48, longCrochet:10},
+  {recouvrement:89, taille:"27x18", pureau:90.5, ratioArdoises:60.3, mlLiteaux:11.05, longCrochet:10},
+  {recouvrement:89, taille:"27x16", pureau:90.5, ratioArdoises:67.7, mlLiteaux:11.05, longCrochet:10},
+  {recouvrement:87, taille:"35x20", pureau:131.5, ratioArdoises:37.5, mlLiteaux:7.6, longCrochet:9},
+  {recouvrement:87, taille:"33x23", pureau:121.5, ratioArdoises:35.3, mlLiteaux:8.23, longCrochet:9},
+  {recouvrement:87, taille:"32x22", pureau:116.5, ratioArdoises:38.4, mlLiteaux:8.58, longCrochet:9},
+  {recouvrement:87, taille:"30x22", pureau:106.5, ratioArdoises:42.1, mlLiteaux:9.39, longCrochet:9},
+  {recouvrement:87, taille:"30x20", pureau:106.5, ratioArdoises:46.2, mlLiteaux:9.39, longCrochet:9},
+  {recouvrement:87, taille:"30x18", pureau:106.5, ratioArdoises:51.3, mlLiteaux:9.39, longCrochet:9},
+  {recouvrement:87, taille:"27x18", pureau:91.5, ratioArdoises:59.7, mlLiteaux:10.93, longCrochet:9},
+  {recouvrement:87, taille:"27x16", pureau:91.5, ratioArdoises:67, mlLiteaux:10.93, longCrochet:9},
+  {recouvrement:83, taille:"32x22", pureau:118.5, ratioArdoises:37.8, mlLiteaux:8.44, longCrochet:9},
+  {recouvrement:83, taille:"30x22", pureau:108.5, ratioArdoises:41.3, mlLiteaux:9.22, longCrochet:9},
+  {recouvrement:83, taille:"30x20", pureau:108.5, ratioArdoises:45.4, mlLiteaux:9.22, longCrochet:9},
+  {recouvrement:83, taille:"30x18", pureau:108.5, ratioArdoises:50.3, mlLiteaux:9.22, longCrochet:9},
+  {recouvrement:83, taille:"27x18", pureau:93.5, ratioArdoises:58.4, mlLiteaux:10.7, longCrochet:9},
+  {recouvrement:83, taille:"27x16", pureau:93.5, ratioArdoises:65.6, mlLiteaux:10.7, longCrochet:9},
+  {recouvrement:83, taille:"25x18", pureau:83.5, ratioArdoises:65.4, mlLiteaux:11.98, longCrochet:9},
+  {recouvrement:83, taille:"25x15", pureau:83.5, ratioArdoises:78.2, mlLiteaux:11.98, longCrochet:9},
+  {recouvrement:80, taille:"32x22", pureau:120, ratioArdoises:37.3, mlLiteaux:8.33, longCrochet:9},
+  {recouvrement:80, taille:"30x22", pureau:110, ratioArdoises:40.7, mlLiteaux:9.09, longCrochet:9},
+  {recouvrement:80, taille:"30x20", pureau:110, ratioArdoises:44.7, mlLiteaux:9.09, longCrochet:9},
+  {recouvrement:80, taille:"30x18", pureau:110, ratioArdoises:49.6, mlLiteaux:9.09, longCrochet:9},
+  {recouvrement:80, taille:"27x18", pureau:95, ratioArdoises:57.5, mlLiteaux:10.53, longCrochet:9},
+  {recouvrement:80, taille:"27x16", pureau:95, ratioArdoises:64.5, mlLiteaux:10.53, longCrochet:9},
+  {recouvrement:80, taille:"25x18", pureau:85, ratioArdoises:64.2, mlLiteaux:11.76, longCrochet:9},
+  {recouvrement:80, taille:"25x15", pureau:85, ratioArdoises:76.8, mlLiteaux:11.76, longCrochet:9},
+  {recouvrement:77, taille:"32x22", pureau:121.5, ratioArdoises:36.9, mlLiteaux:8.23, longCrochet:8},
+  {recouvrement:77, taille:"30x22", pureau:111.5, ratioArdoises:40.2, mlLiteaux:8.97, longCrochet:8},
+  {recouvrement:77, taille:"30x20", pureau:111.5, ratioArdoises:44.1, mlLiteaux:8.97, longCrochet:8},
+  {recouvrement:77, taille:"30x18", pureau:111.5, ratioArdoises:49, mlLiteaux:8.97, longCrochet:8},
+  {recouvrement:77, taille:"27x18", pureau:96.5, ratioArdoises:56.6, mlLiteaux:10.36, longCrochet:8},
+  {recouvrement:77, taille:"27x16", pureau:96.5, ratioArdoises:63.5, mlLiteaux:10.36, longCrochet:8},
+  {recouvrement:77, taille:"25x18", pureau:86.5, ratioArdoises:63.1, mlLiteaux:11.56, longCrochet:8},
+  {recouvrement:77, taille:"25x15", pureau:86.5, ratioArdoises:75.5, mlLiteaux:11.56, longCrochet:8},
+  {recouvrement:73, taille:"32x22", pureau:123.5, ratioArdoises:36.3, mlLiteaux:8.1, longCrochet:8},
+  {recouvrement:73, taille:"30x22", pureau:113.5, ratioArdoises:39.5, mlLiteaux:8.81, longCrochet:8},
+  {recouvrement:73, taille:"30x20", pureau:113.5, ratioArdoises:43.4, mlLiteaux:8.81, longCrochet:8},
+  {recouvrement:73, taille:"30x18", pureau:113.5, ratioArdoises:48.1, mlLiteaux:8.81, longCrochet:8},
+  {recouvrement:73, taille:"27x18", pureau:98.5, ratioArdoises:55.4, mlLiteaux:10.15, longCrochet:8},
+  {recouvrement:73, taille:"27x16", pureau:98.5, ratioArdoises:62.2, mlLiteaux:10.15, longCrochet:8},
+  {recouvrement:73, taille:"25x18", pureau:88.5, ratioArdoises:61.7, mlLiteaux:11.3, longCrochet:8},
+  {recouvrement:73, taille:"25x15", pureau:88.5, ratioArdoises:73.8, mlLiteaux:11.3, longCrochet:8},
+  {recouvrement:73, taille:"22x16", pureau:73.5, ratioArdoises:83.4, mlLiteaux:13.6, longCrochet:8},
+  {recouvrement:69, taille:"32x22", pureau:125.5, ratioArdoises:35.7, mlLiteaux:7.97, longCrochet:8},
+  {recouvrement:69, taille:"30x22", pureau:115.5, ratioArdoises:38.8, mlLiteaux:8.66, longCrochet:8},
+  {recouvrement:69, taille:"30x20", pureau:115.5, ratioArdoises:42.6, mlLiteaux:8.66, longCrochet:8},
+  {recouvrement:69, taille:"30x18", pureau:115.5, ratioArdoises:47.3, mlLiteaux:8.66, longCrochet:8},
+  {recouvrement:69, taille:"27x18", pureau:100.5, ratioArdoises:54.3, mlLiteaux:9.95, longCrochet:8},
+  {recouvrement:69, taille:"27x16", pureau:100.5, ratioArdoises:61, mlLiteaux:9.95, longCrochet:8},
+  {recouvrement:69, taille:"25x18", pureau:90.5, ratioArdoises:60.3, mlLiteaux:11.05, longCrochet:8},
+  {recouvrement:69, taille:"25x15", pureau:90.5, ratioArdoises:72.2, mlLiteaux:11.05, longCrochet:8},
+  {recouvrement:69, taille:"22x16", pureau:75.5, ratioArdoises:81.2, mlLiteaux:13.25, longCrochet:8},
+  {recouvrement:67, taille:"30x20", pureau:116.5, ratioArdoises:42.2, mlLiteaux:8.58, longCrochet:7},
+  {recouvrement:67, taille:"30x18", pureau:116.5, ratioArdoises:46.9, mlLiteaux:8.58, longCrochet:7},
+  {recouvrement:67, taille:"27x18", pureau:101.5, ratioArdoises:53.8, mlLiteaux:9.85, longCrochet:7},
+  {recouvrement:67, taille:"27x16", pureau:101.5, ratioArdoises:60.4, mlLiteaux:9.85, longCrochet:7},
+  {recouvrement:67, taille:"25x18", pureau:91.5, ratioArdoises:59.7, mlLiteaux:10.93, longCrochet:7},
+  {recouvrement:67, taille:"25x15", pureau:91.5, ratioArdoises:71.4, mlLiteaux:10.93, longCrochet:7},
+  {recouvrement:67, taille:"22x16", pureau:76.5, ratioArdoises:80.1, mlLiteaux:13.07, longCrochet:7},
+  {recouvrement:65, taille:"30x20", pureau:117.5, ratioArdoises:41.9, mlLiteaux:8.51, longCrochet:7},
+  {recouvrement:65, taille:"30x18", pureau:117.5, ratioArdoises:46.5, mlLiteaux:8.51, longCrochet:7},
+  {recouvrement:65, taille:"27x18", pureau:102.5, ratioArdoises:53.3, mlLiteaux:9.77, longCrochet:7},
+  {recouvrement:65, taille:"27x16", pureau:102.5, ratioArdoises:59.8, mlLiteaux:9.77, longCrochet:7},
+  {recouvrement:65, taille:"25x18", pureau:92.5, ratioArdoises:59, mlLiteaux:10.81, longCrochet:7},
+  {recouvrement:65, taille:"25x15", pureau:92.5, ratioArdoises:70.6, mlLiteaux:10.81, longCrochet:7},
+  {recouvrement:65, taille:"22x16", pureau:77.5, ratioArdoises:79.1, mlLiteaux:12.9, longCrochet:7},
+  {recouvrement:63, taille:"30x20", pureau:118.5, ratioArdoises:41.5, mlLiteaux:8.44, longCrochet:7},
+  {recouvrement:63, taille:"30x18", pureau:118.5, ratioArdoises:46.1, mlLiteaux:8.44, longCrochet:7},
+  {recouvrement:63, taille:"27x18", pureau:103.5, ratioArdoises:52.7, mlLiteaux:9.66, longCrochet:7},
+  {recouvrement:63, taille:"27x16", pureau:103.5, ratioArdoises:59.2, mlLiteaux:9.66, longCrochet:7},
+  {recouvrement:63, taille:"25x18", pureau:93.5, ratioArdoises:58.4, mlLiteaux:10.7, longCrochet:7},
+  {recouvrement:63, taille:"25x15", pureau:93.5, ratioArdoises:69.9, mlLiteaux:10.7, longCrochet:7},
+  {recouvrement:63, taille:"22x16", pureau:78.5, ratioArdoises:78.1, mlLiteaux:12.74, longCrochet:7},
+  {recouvrement:60, taille:"30x20", pureau:120, ratioArdoises:41, mlLiteaux:8.33, longCrochet:7},
+  {recouvrement:60, taille:"30x18", pureau:120, ratioArdoises:45.5, mlLiteaux:8.33, longCrochet:7},
+  {recouvrement:60, taille:"27x18", pureau:105, ratioArdoises:52, mlLiteaux:9.52, longCrochet:7},
+  {recouvrement:60, taille:"27x16", pureau:105, ratioArdoises:58.4, mlLiteaux:9.52, longCrochet:7},
+  {recouvrement:60, taille:"25x18", pureau:95, ratioArdoises:57.5, mlLiteaux:10.53, longCrochet:7},
+  {recouvrement:60, taille:"25x15", pureau:95, ratioArdoises:68.7, mlLiteaux:10.53, longCrochet:7},
+  {recouvrement:60, taille:"22x16", pureau:80, ratioArdoises:76.6, mlLiteaux:12.5, longCrochet:7},
+
+];
+
+// Conditionnement crochets selon longueur du crochet
+const crochets = [
+  {longueur:7, agrafe:700, pointe:900},
+  {longueur:8, agrafe:700, pointe:900},
+  {longueur:9, agrafe:700, pointe:900},
+  {longueur:10, agrafe:700, pointe:900},
+  {longueur:11, agrafe:500, pointe:700},
+  {longueur:12, agrafe:500, pointe:700},
+  {longueur:13, agrafe:500, pointe:700},
+  {longueur:14, agrafe:500, pointe:700},
+  {longueur:15, agrafe:400, pointe:500},
+  {longueur:16, agrafe:400, pointe:500}
+];
+
+const chatiereList = [
+  {nom:"Vepac 140", section:140},
+  {nom:"Vepac 70", section:70},
+  {nom:"Ardovent 85", section:85},
+  {nom:"VM Intégra 60", section:60},
+  {nom:"VM Intégra 145", section:145},
+  {nom:"VM Triangle 80", section:80},
+  {nom:"VM Demi-ronde 85", section:85},
+];
+
+const pentes = [...new Set(recouvrements.map(r => r.pente))];
+const penteSelect = document.getElementById("pente");
+pentes.forEach(p => { let opt = document.createElement("option"); opt.value=p; opt.text=p+"°"; penteSelect.add(opt); });
+
+const chatiereSelect = document.getElementById("chatiere");
+chatiereList.forEach(c => { let opt = document.createElement("option"); opt.value=c.nom; opt.text=c.nom+" ("+c.section+"cm²)"; chatiereSelect.add(opt); });
+
+// ===== LOGIQUE =====
+function updateArdoises(recouvrement){
+  const tailleSelect = document.getElementById("tailleArdoise");
+  tailleSelect.innerHTML = "";
+  const options = ardoises.filter(a => a.recouvrement===recouvrement);
+  options.forEach(a => {
+    let opt = document.createElement("option");
+    opt.value=a.taille;
+    opt.text=a.taille+" (pureau: "+a.pureau+" mm)";
+    tailleSelect.add(opt);
+  });
+  tailleSelect.disabled = options.length===0;
+}
+
+let lastResultHTML = "";
+
+function calculer(){
+  const pente = parseFloat(document.getElementById("pente").value);
+  const region = parseInt(document.getElementById("region").value);
+  const longRampant = parseFloat(document.getElementById("longRampant").value);
+  const surface = parseFloat(document.getElementById("surface").value);
+  const typeIsolation = document.getElementById("isolation").value;
+  const tailleArdoise = document.getElementById("tailleArdoise").value;
+  const chatiereNom = document.getElementById("chatiere").value;
+
+  const rec = recouvrements.find(r => r.pente===pente && r.region===region && longRampant>=r.longMin && longRampant<=r.longMax);
+  if(!rec){ document.getElementById("result").innerHTML="Impossible pour cette combinaison."; return; }
+
+  const ardoise = ardoises.find(a => a.recouvrement===rec.recouvrement && a.taille===tailleArdoise);
+  if(!ardoise){ document.getElementById("result").innerHTML="Veuillez choisir une ardoise disponible."; return; }
+
+  // Taille du crochet selon ardoise choisie
+  const cro = crochets.find(c => c.longueur === ardoise.longCrochet);
+  if(!cro){ alert("Aucun crochet défini pour cette longueur !"); return; }
+
+  const nombreArdoises = Math.round(surface*ardoise.ratioArdoises);
+  const crochetsAgrafe = Math.ceil(nombreArdoises * 0.86);
+  const crochetsPointe = Math.ceil(nombreArdoises - crochetsAgrafe);
+  const longCrochet = ardoise.longCrochet;
+
+  // Commandes avec 5% de perte
+  const nombreArdoisesAvecPerte = Math.ceil(nombreArdoises * 1.05);
+  const mlLiteaux = surface * ardoise.mlLiteaux;
+  const mlLiteauxAvecPerte = Math.ceil(mlLiteaux * 1.05 * 100)/100;
+  const boiteAgrafe = Math.ceil(crochetsAgrafe / cro.agrafe);
+  const boitePointe = Math.ceil(crochetsPointe / cro.pointe);
+
+  // Chatières
+  const surfaceVent = typeIsolation==="rampant" ? surface*10000/3000 : surface*10000/5000;
+  const chatiereChoisie = chatiereList.find(c=>c.nom===chatiereNom);
+  const nombreChatiere = Math.ceil(surfaceVent/chatiereChoisie.section);
+
+  const resultHTML = `
+    <strong class="sub">Résultats :</strong><br>
+    Nombre d’ardoises : ${nombreArdoises}<br>
+    Pureau : ${ardoise.pureau} mm<br>
+    Ml de liteaux : ${mlLiteaux.toFixed(2)} m<br>
+    Longueur des crochets : ${longCrochet} cm<br>
+    Crochets agrafe : ${crochetsAgrafe}<br>
+    Crochets pointe : ${crochetsPointe}<br>
+    Surface de ventilation : ${surfaceVent.toFixed(2)} cm²
+    <div class="separator"></div>
+    <strong class="sub">Commandes (avec 5% de perte) :</strong><br>
+    Ardoises : ${nombreArdoisesAvecPerte} unités<br>
+    Ml de liteaux : ${mlLiteauxAvecPerte} m<br>
+    Crochets agrafe ${longCrochet} cm -> ${boiteAgrafe} boîte(s)<br>
+    Crochets pointe ${longCrochet} cm -> ${boitePointe} boîte(s)<br>
+    Chatières : ${nombreChatiere} unité(s) (${chatiereNom})
+  `;
+  lastResultHTML = resultHTML;
+  document.getElementById("result").innerHTML = resultHTML;
+}
+
+function majMenuArdoise(){
+  const pente = parseFloat(document.getElementById("pente").value);
+  const region = parseInt(document.getElementById("region").value);
+  const longRampant = parseFloat(document.getElementById("longRampant").value || 0);
+  const rec = recouvrements.find(r => r.pente===pente && r.region===region && longRampant>=r.longMin && longRampant<=r.longMax);
+  if(rec) updateArdoises(rec.recouvrement);
+}
+
+document.getElementById("pente").addEventListener("change", majMenuArdoise);
+document.getElementById("region").addEventListener("change", majMenuArdoise);
+document.getElementById("longRampant").addEventListener("input", majMenuArdoise);
+window.addEventListener("load", majMenuArdoise);
+
+// Export PDF
+function exportPDF(){
+  if(!lastResultHTML){ alert("Veuillez calculer avant d'exporter."); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  let y = 15;
+  const margin = 10;
+
+  doc.setFontSize(18);
+  doc.text("Calculateur Ardoise", margin, y);
+  y += 10;
+
+  doc.setFontSize(14);
+  doc.setFillColor(76,175,80);
+  doc.rect(margin-2, y-6, 190, 10, "F");
+  doc.setTextColor(0,0,0);
+  doc.text("Résultats", margin, y);
+  y += 8;
+
+  const resultDiv = document.getElementById("result");
+  const resultLines = [];
+  resultDiv.innerText.split("\n").forEach(line=>{
+    if(line.includes("Commandes")) return;
+    resultLines.push(line);
+  });
+  doc.setFontSize(12);
+  y += 2;
+  resultLines.forEach(line=>{ doc.text(line, margin, y); y+=7; });
+
+  y += 5;
+  doc.setFontSize(14);
+  doc.setFillColor(76,175,80);
+  doc.rect(margin-2, y-6, 190, 10, "F");
+  doc.setTextColor(0,0,0);
+  doc.text("Commandes (avec 5% perte)", margin, y);
+  y += 8;
+
+  const commandLines = [];
+  resultDiv.innerText.split("\n").forEach(line=>{
+    if(line.includes("Commandes") || line.includes("Résultats")) return;
+    if(line.includes("->") || line.includes("Ardoises") || line.includes("Ml de liteaux") || line.includes("Chatières")) commandLines.push(line);
+  });
+  doc.setFontSize(12);
+  commandLines.forEach(line=>{ doc.text(line, margin, y); y+=7; });
+
+  doc.save("calcul_ardoise.pdf");
+}
+</script>
+</body>
+</html>
